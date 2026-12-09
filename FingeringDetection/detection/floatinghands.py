@@ -720,7 +720,7 @@ def handpositiondetector(handsinfo, floatingframes, keylist):
     pressedkeyslist = []
     pressingfingerslist = []
     fingertippositionslist = []
-    floatinghands = [info[:2].append(info[3]) for info in floatingframes]
+    floatinghands = [[info[0], info[1], info[3]] for info in floatingframes]
     pressedkeylist=[]
     for hand in handsinfo:
         if [hand.handframe, hand.handtype, 'floating'] in floatinghands:
