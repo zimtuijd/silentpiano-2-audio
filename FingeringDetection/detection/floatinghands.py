@@ -1,5 +1,3 @@
-from mediapipe import solutions
-from mediapipe.framework.formats import landmark_pb2
 import numpy as np
 import cv2
 from stqdm import stqdm
@@ -16,56 +14,83 @@ FONT_SIZE = 1
 FONT_THICKNESS = 2
 HANDEDNESS_TEXT_COLOR = (255, 235, 0)  # Middle yellow
 
+HAND_CONNECTIONS = [
+    (0, 1), (1, 2), (2, 3), (3, 4),        # Thumb
+    (0, 5), (5, 6), (6, 7), (7, 8),        # Index finger
+    (5, 9), (9, 10), (10, 11), (11, 12),   # Middle finger
+    (9, 13), (13, 14), (14, 15), (15, 16), # Ring finger
+    (13, 17), (0, 17), (17, 18), (18, 19), (19, 20) # Pinky & palm
+]
+
 def draw_landmarks_and_floatedness_on_image(
     rgb_image, detection_result, frame, floating_handinfos
 ):
+    LANDMARK_COLOR = (255, 182, 193)  # Pastel pink (RGB)
+    LANDMARK_RADIUS = 5
+    LANDMARK_THICKNESS = 6
 
-    CUSTOM_LANDMARK_STYLE = solutions.drawing_utils.DrawingSpec(color=(255, 182, 193), thickness=6, circle_radius=5)  # Pastel pink
-    CUSTOM_CONNECTION_STYLE = solutions.drawing_utils.DrawingSpec(color=(135, 206, 235), thickness=3)  # Sky blue
+    CONNECTION_COLOR = (135, 206, 235)  # Sky blue (RGB)
+    CONNECTION_THICKNESS = 3
+
     hand_landmarks_list = detection_result.hand_landmarks
     handedness_list = detection_result.handedness
     annotated_image = np.copy(rgb_image)
-    depth=1
-    floatedness=''
+    height, width, _ = annotated_image.shape
+    depth = 1
+    floatedness = ''
+
     # Loop through the detected hands to visualize.
     for idx in range(len(hand_landmarks_list)):
         hand_landmarks = hand_landmarks_list[idx]
         handedness = handedness_list[idx]
+        
         for hand in floating_handinfos:
-            if hand[:2]==[frame, handedness[0].category_name]:
-                depth=hand[2]
-                floatedness=hand[3]
-        # Draw the hand landmarks.
-        hand_landmarks_proto = landmark_pb2.NormalizedLandmarkList()
-        hand_landmarks_proto.landmark.extend(
-            [
-                landmark_pb2.NormalizedLandmark(
-                    x=(landmark.x+1)/2, y=(landmark.y+1)/2, z=landmark.z
-                )
-                for landmark in hand_landmarks
-            ]
-        )
-        solutions.drawing_utils.draw_landmarks(
-            annotated_image,
-            hand_landmarks_proto,
-            solutions.hands.HAND_CONNECTIONS,
-            landmark_drawing_spec=CUSTOM_LANDMARK_STYLE,
-            connection_drawing_spec=CUSTOM_CONNECTION_STYLE,
-        )
+            if hand[:2] == [frame, handedness[0].category_name]:
+                depth = hand[2]
+                floatedness = hand[3]
+
+        # Convert normalized landmarks to pixel coordinates
+        pixel_points = []
+        x_coordinates = []
+        y_coordinates = []
+        for landmark in hand_landmarks:
+            norm_x = (landmark.x + 1) / 2
+            norm_y = (landmark.y + 1) / 2
+            x_coordinates.append(norm_x)
+            y_coordinates.append(norm_y)
+            pixel_points.append((int(norm_x * width), int(norm_y * height)))
+
+        # Draw hand connections (lines)
+        for start_idx, end_idx in HAND_CONNECTIONS:
+            cv2.line(
+                annotated_image,
+                pixel_points[start_idx],
+                pixel_points[end_idx],
+                CONNECTION_COLOR,
+                CONNECTION_THICKNESS,
+                lineType=cv2.LINE_AA
+            )
+
+        # Draw hand landmarks (circles)
+        for point in pixel_points:
+            cv2.circle(
+                annotated_image,
+                point,
+                LANDMARK_RADIUS,
+                LANDMARK_COLOR,
+                LANDMARK_THICKNESS,
+                lineType=cv2.LINE_AA
+            )
 
         # Get the top left corner of the detected hand's bounding box.
-        height, width, _ = annotated_image.shape
-        x_coordinates = [(landmark.x+1)/2 for landmark in hand_landmarks]
-        y_coordinates = [(landmark.y+1)/2 for landmark in hand_landmarks]
         text_x = int(min(x_coordinates) * width)
         text_y = int(min(y_coordinates) * height) - MARGIN
 
         # Draw handedness (left or right hand) on the image.
-        floattext = ""
-        if floatedness=="floating": floattext="Float,"
+        floattext = "Float," if floatedness == "floating" else ""
         cv2.putText(
             annotated_image,
-            f"{handedness[0].category_name},{floattext}{round(depth,3)}",
+            f"{handedness[0].category_name},{floattext}{round(depth, 3)}",
             (text_x, text_y),
             cv2.FONT_HERSHEY_DUPLEX,
             FONT_SIZE,
@@ -73,25 +98,30 @@ def draw_landmarks_and_floatedness_on_image(
             FONT_THICKNESS,
             cv2.LINE_AA,
         )
-    annotatedimage=annotated_image
-    return annotatedimage
+
+    return annotated_image
 
 
 def draw_keyboard_on_image(rgb_image, keylist):
     annotated_image = np.copy(rgb_image)
-    # Loop through the detected hands to visualize.
-    for idx in range(len(keylist)):
-        key_landmarks = keylist[idx]
+    height, width, _ = annotated_image.shape
 
-        # Draw the hand landmarks.
-        hand_landmarks_proto = landmark_pb2.NormalizedLandmarkList()
-        hand_landmarks_proto.landmark.extend(
-            [
-                landmark_pb2.NormalizedLandmark(x=point[0], y=point[1], z=0)
-                for point in key_landmarks
-            ]
-        )
-        solutions.drawing_utils.draw_landmarks(annotated_image, hand_landmarks_proto)
+    DEFAULT_LANDMARK_COLOR = (224, 224, 224)
+    DEFAULT_RADIUS = 2
+    DEFAULT_THICKNESS = -1
+
+    for key_landmarks in keylist:
+        for point in key_landmarks:
+            px = int(point[0] * width)
+            py = int(point[1] * height)
+            cv2.circle(
+                annotated_image,
+                (px, py),
+                DEFAULT_RADIUS,
+                (255, 0, 0),
+                DEFAULT_THICKNESS,
+                lineType=cv2.LINE_AA
+            )
 
     return annotated_image
 
