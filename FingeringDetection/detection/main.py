@@ -246,6 +246,7 @@ def datagenerate(videoname):
     print("Image generated and saved")
     datatime = timemodule.time()
     print(f"Data generation time: {datatime-start: .5f} sec")
+    return skeleton_json_path
 
 
 ##############################

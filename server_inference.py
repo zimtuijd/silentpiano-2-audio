@@ -7,20 +7,20 @@ import subprocess
 import tempfile
 import argparse
 from flask import Flask, request, send_file, current_app
+from FingeringDetection.detection.main import datagenerate, filepath
 
 PYTHON_BIN = sys.executable
 SERVER_AUDIO = "generated_audio.wav"
 app = Flask(__name__)
 
 
-def run_inference(script_path, checkpoint_path, config_path, video_path, output_audio_path):
+def run_inference(script_path, checkpoint_path, config_path, pose_path, output_audio_path):
     cmd = [
         PYTHON_BIN,
         script_path,
         "--checkpoint", checkpoint_path,
         "--config", config_path,
-        # TODO: convert video to Handskeleton pose
-        #"--pose", ... pose_path
+        "--pose", pose_path,
         "--output", output_audio_path
     ]
 
@@ -47,7 +47,12 @@ def generate_audio():
     output_audio_path = video_path + "_generated.wav"
     
     try:
-        run_inference(script_path, checkpoint_path, config_path, video_path, output_audio_path)
+        # First, generate land handmarks given video (Handskeleton file)
+        pose_path = datagenerate(video_path)
+        if not os.path.exists(pose_path):
+            return {"error": "Handskeleton file not created."}, 500
+
+        run_inference(script_path, checkpoint_path, config_path, pose_path, output_audio_path)
         
         if not os.path.exists(output_audio_path):
             return {"error": "Inference finished, but output audio file was not created."}, 500
@@ -78,12 +83,12 @@ def main():
     parser.add_argument("-p", "--port", default="5000", help="Port of server (default=5000)")
     args = parser.parse_args()
 
-    app.config["SCRIPT_PATH"] = args["file"]
-    app.config["CHECKPOINT_PATH"] = args["checkpoint"]
-    app.config["CONFIG_PATH"] = args["config"]
+    app.config["SCRIPT_PATH"] = args.file
+    app.config["CHECKPOINT_PATH"] = args.checkpoint
+    app.config["CONFIG_PATH"] = args.config
 
     # Run Flask app to listen on localhost
-    app.run(host='127.0.0.1', port=args["port"])        
+    app.run(host='127.0.0.1', port=args.port)        
 
 
 if __name__ == '__main__':

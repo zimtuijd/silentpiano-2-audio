@@ -34,12 +34,12 @@ def is_mp4_container(path: Path) -> bool:
 
 def client_inference(args):
 
-    server_url = args["server"]
-    input_video = Path(args["input"])
+    server_url = args.server
+    input_video = Path(args.input)
     if not is_mp4_container(input_video):
         print("Input error: Input video is not an .mp4 file")
 
-    output_video = args["output"]
+    output_video = args.output
 
     # Send video to remote Flask server and receive audio
     print("Uploading video and running remote video-to-audio inference...")
