@@ -26,7 +26,7 @@ from .floatinghands import (
     generatekeyboard,
 )
 
-from keyboard_detector import (
+from .keyboard_detector import (
     CropConfig,
     crop_frame,
     detect_padded_keyboard_bbox,
