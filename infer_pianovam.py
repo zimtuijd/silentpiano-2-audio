@@ -131,8 +131,8 @@ def main(args):
 
     # Generate basic synthesized audio
     sample_rate = 22050
-    audio = result.synthesize(fs=sample_rate)
-
+    # audio = result.synthesize(fs=sample_rate)
+    audio = result.fluidsynth(fs=sample_rate)
     # Match the recording duration
     target_length = round(len(pose) / fps * sample_rate)
 

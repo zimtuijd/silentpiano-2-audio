@@ -40,7 +40,7 @@ class Engine(BaseEngine):
             ignore_index=self.ds.PAD_IDX
         )
         self.model: nn.Module = self.model_builder.build(device=torch.device('cuda'), wrapper=nn.DataParallel)
-        optimizer = optim.Adam(self.model.parameters(), lr=0., betas=(0.9, 0.98), eps=1e-9)
+        optimizer = optim.Adam(self.model.parameters(), lr=0., betas=(0.9, 0.98), eps=1e-9, weight_decay=1e-4)
         self.optimizer = CustomSchedule(
             self.cfg.get_int('model.emb_dim'),
             optimizer=optimizer,
@@ -165,26 +165,50 @@ class Engine(BaseEngine):
 
     def run(self):
         best_loss = float('inf')
+        patience = 10
+        bad_epochs = 0
+        min_delta = 0.001
+
         for epoch in range(self.num_epochs):
             start_time = time.time()
-            _train_loss = self.train(epoch)
-            loss = self.test(epoch)
+
+            train_loss = self.train(epoch)
+            val_loss = self.test(epoch)
+
             end_time = time.time()
-            epoch_mins, epoch_secs = self.epoch_time(start_time, end_time)
-
-            logger.info(f'Epoch: {epoch + 1:02} | Time: {epoch_mins}m {epoch_secs}s')
-
-            is_best = loss < best_loss
-            best_loss = min(loss, best_loss)
-            save_checkpoint(
-                {
-                    'state_dict': self.model.module.state_dict(),
-                    'optimizer': self.optimizer.state_dict()
-                },
-                is_best=is_best,
-                folder=experiment_path
+            epoch_mins, epoch_secs = self.epoch_time(
+                   start_time, end_time
             )
 
+            logger.info(
+                    f'Epoch: {epoch + 1:02} | '
+                    f'Time: {epoch_mins}m {epoch_secs}s'
+            )
+
+            is_best = val_loss < best_loss - min_delta
+
+            if is_best:
+                    best_loss = val_loss  
+                    bad_epochs = 0
+            else:
+                    bad_epochs += 1
+
+            save_checkpoint(
+                    {
+                        'state_dict': self.model.module.state_dict(),
+                        'optimizer': self.optimizer.state_dict()
+                    },
+                    is_best=is_best,
+                    folder=experiment_path
+            )
+
+            if bad_epochs >= patience:
+                    logger.info(
+                        f'Early stopping at epoch {epoch + 1}. '
+                        f'Best validation loss: {best_loss:.4f}'
+                    )
+                    break
+ 
     def close(self):
         self.summary_writer.close()
 

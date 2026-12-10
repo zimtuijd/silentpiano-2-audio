@@ -35,7 +35,8 @@ class ModelFactory:
                 rpr=self.cfg.get_bool('model.rpr', True),
                 use_control='control' in self.cfg.get_config('dataset.streams'),
                 rnn=self.cfg.get_string('model.rnn', None),
-                layers=self.cfg.get_int('model.pose_net_layers')
+                layers=self.cfg.get_int('model.pose_net_layers'),
+                dropout=self.cfg.get_float('model.dropout', 0.1)
             )
             if ckpt != 'ckpt':
                 pass
