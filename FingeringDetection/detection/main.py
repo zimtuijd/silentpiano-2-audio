@@ -141,52 +141,54 @@ def datagenerate(videoname):
 
     pbar2 = tqdm(total=file_count)
     frame = 0
-    for _ in tqdm(range(file_count), desc="Generating hand information from framewise images..."):
-        with Image.open(os.path.join(dirname, f"frame{frame}.jpg")) as img:
-            img_np = np.array(img)
-            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_np)
-            timestamp_ms = int(frame * (1000 / frame_rate))
-            detection_result = detector.detect_for_video(image, timestamp_ms=timestamp_ms)
-            tempimglist.append(detection_result)
+    with vision.HandLandmarker.create_from_options(options) as detector:
+        for _ in range(file_count):
+            with Image.open(os.path.join(dirname, f"frame{frame}.jpg")) as img:
+                img_np = np.array(img)
+                image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_np)
+                timestamp_ms = int(frame * (1000 / frame_rate))
+                detection_result = detector.detect_for_video(image, timestamp_ms=timestamp_ms)
+                tempimglist.append(detection_result)
 
-            if len(detection_result.handedness) == 0:
-                nohandframelist.append(frame)
+                if len(detection_result.handedness) == 0:
+                    nohandframelist.append(frame)
 
-            frame_entry = {"Left": None, "Right": None}
-            for j in range(len(detection_result.handedness)):
-                hand_label = detection_result.handedness[j][0].category_name
-                if hand_label in frame_entry:
-                    # Save full-frame [0, 1] normalized [x, y, z] before [-1, 1] rescaling
-                    frame_entry[hand_label] = [
-                        [float(lm.x), float(lm.y), float(lm.z)]
-                        for lm in detection_result.hand_landmarks[j]
-                    ]
+                frame_entry = {"Left": None, "Right": None}
+                for j in range(len(detection_result.handedness)):
+                    hand_label = detection_result.handedness[j][0].category_name
+                    if hand_label in frame_entry:
+                        # Save full-frame [0, 1] normalized [x, y, z] before [-1, 1] rescaling
+                        frame_entry[hand_label] = [
+                            [float(lm.x), float(lm.y), float(lm.z)]
+                            for lm in detection_result.hand_landmarks[j]
+                        ]
 
-                for finger_landmark in detection_result.hand_landmarks[j]:
-                    finger_landmark.x = finger_landmark.x * 2 - 1  # [0,1] -> [-1,1]
-                    finger_landmark.y = finger_landmark.y * 2 - 1  # [0,1] -> [-1,1]
+                    for finger_landmark in detection_result.hand_landmarks[j]:
+                        finger_landmark.x = finger_landmark.x * 2 - 1  # [0,1] -> [-1,1]
+                        finger_landmark.y = finger_landmark.y * 2 - 1  # [0,1] -> [-1,1]
 
-            handskeleton_data[str(frame)] = frame_entry
+                handskeleton_data[str(frame)] = frame_entry
 
-            handsinfo = [
-                handclass(
-                    handtype=detection_result.handedness[j][0].category_name,
-                    handlandmark=detection_result.hand_landmarks[j],
-                    handframe=frame,
-                )
-                for j in range(len(detection_result.handedness))
-            ]
-            handlist.append(handsinfo)
-            handtypelist.append([hand.handtype for hand in handsinfo])
+                handsinfo = [
+                    handclass(
+                        handtype=detection_result.handedness[j][0].category_name,
+                        handlandmark=detection_result.hand_landmarks[j],
+                        handframe=frame,
+                    )
+                    for j in range(len(detection_result.handedness))
+                ]
+                handlist.append(handsinfo)
+                handtypelist.append([hand.handtype for hand in handsinfo])
 
-            if keyboard is not None and frame == max(0, file_count - 100):
-                keyboard_image = draw_keyboard_on_image(image.numpy_view(), keyboard)
-                cv2.imwrite(
-                    os.path.join(dirname, "keyboard.jpg"),
-                    cv2.cvtColor(keyboard_image, cv2.COLOR_BGR2RGB),
-                )
-            pbar2.update(1)
-            frame += 1
+                if keyboard is not None and frame == max(0, file_count - 100):
+                    keyboard_image = draw_keyboard_on_image(image.numpy_view(), keyboard)
+                    cv2.imwrite(
+                        os.path.join(dirname, "keyboard.jpg"),
+                        cv2.cvtColor(keyboard_image, cv2.COLOR_BGR2RGB),
+                    )
+                pbar2.update(1)
+                frame += 1
+    pbar2.close()
 
     lhmodel, rhmodel = modelskeleton(handlist)
     depthlist(handlist, lhmodel, rhmodel, ratio)
