@@ -116,6 +116,8 @@ def datagenerate(videoname):
     count = 0
     pbar = tqdm(total=frame_count)
 
+    print(f"videoname: {videoname}, dirname: {dirname}")
+
     while video.isOpened():
         for _ in tqdm(range(frame_count), desc="Generating Frame images from video..."):
             if count < frame_count:
