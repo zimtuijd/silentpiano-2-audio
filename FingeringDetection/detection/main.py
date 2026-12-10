@@ -26,6 +26,13 @@ from .floatinghands import (
     generatekeyboard,
 )
 
+from keyboard_detector import (
+    CropConfig,
+    crop_frame,
+    detect_padded_keyboard_bbox,
+    map_hand_landmarks_to_full_frame,
+)
+
 # Paths
 _FINGERING_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HAND_LANDMARKER_PATH = os.path.join(_FINGERING_DIR, "hand_landmarker.task")
@@ -133,19 +140,38 @@ def datagenerate(videoname):
     ]
     file_count = len(file_list)
 
+    crop_config = CropConfig(
+        pad_top_ratio=0.75,
+        pad_bottom_ratio=0.15,
+        pad_left_ratio=0.05,
+        pad_right_ratio=0.05,
+    )
+
     nohandframelist = []
     handlist = []
     handtypelist = []
     tempimglist = []
     handskeleton_data = {}
 
-    pbar2 = tqdm(total=file_count)
+    pbar2 = tqdm(total=file_count, desc="Generating hand information from framewise images...")
     frame = 0
     with vision.HandLandmarker.create_from_options(options) as detector:
         for _ in range(file_count):
             with Image.open(os.path.join(dirname, f"frame{frame}.jpg")) as img:
                 img_np = np.array(img)
-                image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_np)
+                frame_shape = img_np.shape
+
+                # Detect padded keyboard bbox (falls back to full frame if not found)
+                bbox = detect_padded_keyboard_bbox(
+                    img_np,
+                    detector_fn=None,
+                    config=crop_config,
+                    use_heuristic_fallback=True,
+                )
+                crop_np = np.ascontiguousarray(crop_frame(img_np, bbox))
+
+                # Run MediaPipe HandLandmarker on the cropped region
+                image = mp.Image(image_format=mp.ImageFormat.SRGB, data=crop_np)
                 timestamp_ms = int(frame * (1000 / frame_rate))
                 detection_result = detector.detect_for_video(image, timestamp_ms=timestamp_ms)
                 tempimglist.append(detection_result)
@@ -154,18 +180,25 @@ def datagenerate(videoname):
                     nohandframelist.append(frame)
 
                 frame_entry = {"Left": None, "Right": None}
+
+                # Map crop-relative landmarks back to full-frame [0, 1] space
                 for j in range(len(detection_result.handedness)):
                     hand_label = detection_result.handedness[j][0].category_name
-                    if hand_label in frame_entry:
-                        # Save full-frame [0, 1] normalized [x, y, z] before [-1, 1] rescaling
-                        frame_entry[hand_label] = [
-                            [float(lm.x), float(lm.y), float(lm.z)]
-                            for lm in detection_result.hand_landmarks[j]
-                        ]
+                    mapped_xyz = map_hand_landmarks_to_full_frame(
+                        detection_result.hand_landmarks[j],
+                        bbox=bbox,
+                        frame_shape=frame_shape,
+                    )
 
-                    for finger_landmark in detection_result.hand_landmarks[j]:
-                        finger_landmark.x = finger_landmark.x * 2 - 1  # [0,1] -> [-1,1]
-                        finger_landmark.y = finger_landmark.y * 2 - 1  # [0,1] -> [-1,1]
+                    if hand_label in frame_entry:
+                        frame_entry[hand_label] = mapped_xyz
+
+                    # Update landmarks in-place to full-frame [0, 1] before [-1, 1] legacy rescaling
+                    for idx, finger_landmark in enumerate(detection_result.hand_landmarks[j]):
+                        full_x, full_y, full_z = mapped_xyz[idx]
+                        finger_landmark.x = full_x * 2 - 1  # [0, 1] -> [-1, 1]
+                        finger_landmark.y = full_y * 2 - 1  # [0, 1] -> [-1, 1]
+                        finger_landmark.z = full_z
 
                 handskeleton_data[str(frame)] = frame_entry
 
@@ -181,11 +214,12 @@ def datagenerate(videoname):
                 handtypelist.append([hand.handtype for hand in handsinfo])
 
                 if keyboard is not None and frame == max(0, file_count - 100):
-                    keyboard_image = draw_keyboard_on_image(image.numpy_view(), keyboard)
+                    keyboard_image = draw_keyboard_on_image(img_np, keyboard)
                     cv2.imwrite(
                         os.path.join(dirname, "keyboard.jpg"),
                         cv2.cvtColor(keyboard_image, cv2.COLOR_BGR2RGB),
                     )
+
                 pbar2.update(1)
                 frame += 1
     pbar2.close()
