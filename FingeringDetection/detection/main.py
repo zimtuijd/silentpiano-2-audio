@@ -224,6 +224,10 @@ def datagenerate(videoname):
                 frame += 1
     pbar2.close()
 
+
+    left_count = sum(1 for h in handlist for item in h if getattr(item, "handtype", None) == "Left")
+    right_count = sum(1 for h in handlist for item in h if getattr(item, "handtype", None) == "Right")
+    print(f"[DEBUG] frames={len(handlist)}, nohand={len(nohandframelist)}, Left={left_count}, Right={right_count}")
     lhmodel, rhmodel = modelskeleton(handlist)
     depthlist(handlist, lhmodel, rhmodel, ratio)
 
