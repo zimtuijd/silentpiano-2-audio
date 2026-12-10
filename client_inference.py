@@ -62,7 +62,8 @@ def client_inference(args):
         "-i", input_video,
         "-i", SERVER_AUDIO,
         "-c:v", "copy",
-        "-c:a", "aac",
+        "-c:a", "libmp3lame", # mp3 audio used, because aac doesn't work in vscode
+        "-q:a", "2",
         "-map", "0:v:0",
         "-map", "1:a:0",
         "-shortest",
