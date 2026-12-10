@@ -1,6 +1,6 @@
 import numpy as np
 import cv2
-from stqdm import stqdm
+from stqdm import tqdm
 import math
 from scipy.optimize import fsolve
 from shapely import Polygon
@@ -329,7 +329,7 @@ def detectfloatingframes(handlist, frame_count, faultyframes, lhmodel, rhmodel, 
     metriclist = []
     floatingframes = []
     index=0
-    for _ in stqdm(range(len(handlist)), desc="Detecting floating hands..."):
+    for _ in tqdm(range(len(handlist)), desc="Detecting floating hands..."):
         handsinfo = handlist[index]
         for hand in handsinfo:
             metriclist.append(

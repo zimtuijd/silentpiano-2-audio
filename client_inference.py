@@ -34,10 +34,10 @@ def is_mp4_container(path: Path) -> bool:
 
 def client_inference(args):
 
-    server_url = args.server
+    server_url = f"{args.server.rstrip('/')}/generate-audio"
     input_video = Path(args.input)
     if not is_mp4_container(input_video):
-        print("Input error: Input video is not an .mp4 file")
+        raise ValueError("Input error: Input video is not an .mp4 file")
 
     output_video = args.output
 
@@ -76,7 +76,7 @@ def client_inference(args):
 def main():
     parser = argparse.ArgumentParser(description="Clientside video-to-audio processing")
     parser.add_argument("-i", "--input", required=True, help="Input video (.mp4)")
-    parser.add_argument("-o", "--output", default="", help="Output video name (preferably .mp4)")
+    parser.add_argument("-o", "--output", default="out.mp4", help="Output video name (preferably .mp4)")
     parser.add_argument("-s", "--server", default="http://127.0.0.1:5000", help="URL + Port of server running server_inference.py (i.e. http://127.0.0.1:5000)")
     
     args = parser.parse_args()

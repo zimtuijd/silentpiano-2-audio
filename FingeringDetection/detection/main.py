@@ -13,7 +13,7 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from PIL import Image
 from tqdm.auto import tqdm
-from stqdm import stqdm
+from stqdm import tqdm
 
 from .floatinghands import (
     handclass,
@@ -54,15 +54,18 @@ filepath = os.path.join(
 
 def datagenerate(videoname):
     start = timemodule.time()
-    video = cv2.VideoCapture(
-        os.path.join(
-            filepath,
-            videoname,
-        )
+    video_basename = os.path.basename(videoname)
+    video_stem, _ = os.path.splitext(video_basename)
+    video_input_path = (
+        videoname
+        if os.path.isabs(videoname) or os.path.exists(videoname)
+        else os.path.join(filepath, video_basename)
     )
+
+    video = cv2.VideoCapture(video_input_path)
     if not video.isOpened():
-        print("Could not Open :", filepath)
-        exit(0)
+        raise RuntimeError(f"Could not open video: {filepath}")
+        
 
     width = video.get(cv2.CAP_PROP_FRAME_WIDTH)
     height = video.get(cv2.CAP_PROP_FRAME_HEIGHT)
@@ -74,9 +77,9 @@ def datagenerate(videoname):
         f"{min_tracking_confidence*100}"
     )
     dirname = os.path.join(
-        filepath,
-        videoname[:-4] + "_" + suffix,
-    )
+        filepath, 
+        f"{video_stem}_{suffix}"
+        )
 
     frame_count = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
     frame_rate = video.get(cv2.CAP_PROP_FPS) or 30.0
@@ -84,7 +87,7 @@ def datagenerate(videoname):
     if os.path.exists(KEYBOARD_COORDINATE_PATH):
         with open(KEYBOARD_COORDINATE_PATH, "rb") as f:
             keyboardcoordinateinfo = pickle.load(f)
-        video_key = videoname[:-4]
+        video_key = video_stem
         if video_key in keyboardcoordinateinfo:
             kb_info = keyboardcoordinateinfo[video_key]
             keyboard = generatekeyboard(
@@ -107,7 +110,7 @@ def datagenerate(videoname):
     pbar = tqdm(total=frame_count)
 
     while video.isOpened():
-        for _ in stqdm(range(frame_count), desc="Generating Frame images from video..."):
+        for _ in tqdm(range(frame_count), desc="Generating Frame images from video..."):
             if count < frame_count:
                 ret, image = video.read()
                 if not ret or image is None:
@@ -138,7 +141,7 @@ def datagenerate(videoname):
 
     pbar2 = tqdm(total=file_count)
     frame = 0
-    for _ in stqdm(range(file_count), desc="Generating hand information from framewise images..."):
+    for _ in tqdm(range(file_count), desc="Generating hand information from framewise images..."):
         with Image.open(os.path.join(dirname, f"frame{frame}.jpg")) as img:
             img_np = np.array(img)
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_np)
@@ -197,14 +200,14 @@ def datagenerate(videoname):
 
     floating_path = os.path.join(
         dirname,
-        f"floatingframes_{videoname[:-4]}_{suffix}.pkl",
+        f"floatingframes_{video_stem}_{suffix}.pkl",
     )
     with open(floating_path, "wb") as f:
         pickle.dump(floatingframes, f)
 
     handlist_path = os.path.join(
         dirname,
-        f"handlist_{videoname[:-4]}_{suffix}.pkl",
+        f"handlist_{video_stem}_{suffix}.pkl",
     )
     if os.path.exists(handlist_path):
         os.remove(handlist_path)
@@ -213,7 +216,7 @@ def datagenerate(videoname):
 
     skeleton_json_path = os.path.join(
         dirname,
-        f"handskeleton_{videoname[:-4]}_{suffix}.json",
+        f"handskeleton_{video_stem}_{suffix}.json",
     )
     with open(skeleton_json_path, "w", encoding="utf-8") as f:
         json.dump(handskeleton_data, f)
@@ -223,7 +226,7 @@ def datagenerate(videoname):
 
     pbar3 = tqdm(total=file_count)
     frame = 0
-    for _ in stqdm(range(file_count), desc="Generating new images with hand information..."):
+    for _ in tqdm(range(file_count), desc="Generating new images with hand information..."):
         with Image.open(os.path.join(dirname, f"frame{frame}.jpg")) as img:
             img_np = np.array(img)
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_np)
