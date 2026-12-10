@@ -1,6 +1,6 @@
 import numpy as np
 import cv2
-from stqdm import tqdm
+from tqdm import tqdm
 import math
 from scipy.optimize import fsolve
 from shapely import Polygon

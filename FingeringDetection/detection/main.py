@@ -13,7 +13,7 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from PIL import Image
 from tqdm.auto import tqdm
-from stqdm import tqdm
+from tqdm import tqdm
 
 from .floatinghands import (
     handclass,
