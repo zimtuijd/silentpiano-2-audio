@@ -6,12 +6,40 @@ import sys
 import subprocess
 import tempfile
 import argparse
+import numpy as np
+import cv2
+from pyhocon import ConfigFactory
+from pathlib import Path
 from flask import Flask, request, send_file, current_app
 from FingeringDetection.detection.main import datagenerate, filepath
+from prepare_pianovam import load_handskeleton_json, resample_frames, sanitize_pose
+
 
 PYTHON_BIN = sys.executable
 SERVER_AUDIO = "generated_audio.wav"
 app = Flask(__name__)
+
+# Similar to function used in prepare_pianovam.py
+def handskeleton_json_to_pose_npy(
+    json_path: Path,
+    out_npy_path: Path,
+    src_fps: float,
+    dst_fps: float,
+    joints_per_hand: int = 21,
+) -> Path:
+    pose_arr = load_handskeleton_json(Path(json_path), joints_per_hand=joints_per_hand)
+    if pose_arr is None or len(pose_arr) == 0:
+        raise ValueError(f"Could not extract frames from {json_path}")
+
+    pose_arr = resample_frames(pose_arr, src_fps=src_fps, dst_fps=dst_fps)
+    pose_arr = sanitize_pose(pose_arr, nan_fill=0.0)
+
+    pose_arr = np.transpose(pose_arr, (0, 2, 1))[..., np.newaxis].astype(np.float32)
+
+    out_npy_path = Path(out_npy_path)
+    out_npy_path.parent.mkdir(parents=True, exist_ok=True)
+    np.save(out_npy_path, pose_arr)
+    return out_npy_path
 
 
 def run_inference(script_path, checkpoint_path, config_path, pose_path, output_audio_path):
@@ -48,7 +76,21 @@ def generate_audio():
     
     try:
         # First, generate land handmarks given video (Handskeleton file)
-        pose_path = datagenerate(video_path)
+        json_path = datagenerate(video_path)
+
+        cap = cv2.VideoCapture(video_path)
+        src_fps = cap.get(cv2.CAP_PROP_FPS) or 60.0
+        cap.release()
+
+        cfg = ConfigFactory.parse_file(str(config_path))
+        dst_fps = cfg.get_float("dataset.fps")
+
+        pose_path = handskeleton_json_to_pose_npy(
+            json_path=Path(json_path),
+            out_npy_path=Path(json_path).with_suffix(".npy"),
+            src_fps=src_fps,
+            dst_fps=dst_fps,
+        )
         if not os.path.exists(pose_path):
             return {"error": "Handskeleton file not created."}, 500
 
